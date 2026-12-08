@@ -1,6 +1,6 @@
 # AetherPose 互動報告
 
-攝影機與慣性感測器融合之全身動作捕捉互動報告，包含系統架構、文獻、數據、效能、硬體與驗證規劃。
+AetherPose 全身動作捕捉系統：追蹤器硬體、藍牙傳輸、身體校正、姿態估計、模擬評估與網頁體感遊戲。
 
 網站：https://thousandflame1000.github.io/AetherPose-html/
 

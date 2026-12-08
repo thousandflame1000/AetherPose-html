@@ -1,29 +1,23 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  Activity,
-  AlertTriangle,
-  ArrowDownRight,
   BookOpen,
-  CheckCircle2,
   CircuitBoard,
+  Cpu,
   ExternalLink,
   FlaskConical,
+  Gamepad2,
   Gauge,
   Github,
+  ListChecks,
   Menu,
-  MonitorPlay,
   Network,
-  ShieldCheck,
-  X,
-  XCircle
+  X
 } from 'lucide-react'
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  LabelList,
   Legend,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -31,50 +25,35 @@ import {
 } from 'recharts'
 import '../App.css'
 import {
-  acceptanceMetrics,
-  actionEvaluation,
   architectureNodes,
-  closedPipeline,
+  comparisonRows,
   costRows,
-  coverageFailures,
-  cpuBackendRows,
-  globalPoseComparison,
-  hardwareChecks,
+  games,
+  hardwareCustom,
+  hardwarePrototype,
   literature,
-  multiviewRows,
   oneTimeCost,
-  performanceRows,
-  reliabilityEvidence,
-  replayRows,
+  placements,
+  processingSteps,
   repositoryUrl,
+  simulationSetup,
   sourceLinks,
-  supportedImuCounts,
-  validationLayers
+  workflowSteps
 } from '../data/reportData'
 
-type MultiviewFilter = 'all' | 'clear' | 'occluded' | 'dev' | 'heldout'
-type RuntimeMetric = 'hz' | 'skipped'
 type HardwareView = 'pcb' | 'schematic'
 type DemoView = 'overview' | 'combat'
-
-type TrialStats = {
-  tp: number
-  fn: number
-  fp: number
-  tn: number
-}
 
 const navItems = [
   ['overview', 'Overview'],
   ['architecture', 'Architecture'],
-  ['literature', 'Research'],
-  ['fusion', 'Fusion'],
-  ['analysis', 'Evidence'],
-  ['runtime', 'Runtime'],
-  ['replay', 'Replay'],
   ['hardware', 'Hardware'],
-  ['validation', 'Validation'],
-  ['demo', 'Demo']
+  ['workflow', 'Workflow'],
+  ['method', 'Method'],
+  ['results', 'Results'],
+  ['games', 'Games'],
+  ['literature', 'Research'],
+  ['sources', 'Sources']
 ] as const
 
 const accentMap = {
@@ -87,13 +66,13 @@ const accentMap = {
 const demoAssets = {
   overview: {
     src: `${import.meta.env.BASE_URL}assets/aetherpose-overview.webp`,
-    title: 'Three.js WebUI 與遊戲大廳',
-    caption: '3D 人體、追蹤器狀態、校正入口、16 種身體遊戲與來源標示整合在同一個本機頁面。'
+    title: '網頁與遊戲選單',
+    caption: '3D 人體、追蹤器狀態、校正入口與遊戲選單在同一個本機網頁。'
   },
   combat: {
     src: `${import.meta.env.BASE_URL}assets/aetherpose-combat.webp`,
-    title: 'Aether Combat',
-    caption: '以手腳速度、高度與碰撞判定攻擊、防禦與閃避；來源中斷會暫停計分。'
+    title: 'Combat',
+    caption: '出拳、踢腿與防守動作的判定與回合結果。'
   }
 }
 
@@ -116,71 +95,28 @@ function ChartTooltip({ active, payload, label }: any) {
       <b style={{ display: 'block', color: '#f4fbfc', marginBottom: 6 }}>{label}</b>
       {payload.map((entry: any) => (
         <div key={entry.dataKey} style={{ color: entry.color, fontFamily: 'var(--font-mono)', fontSize: 12 }}>
-          {entry.name}: {typeof entry.value === 'number' ? entry.value.toFixed(entry.dataKey === 'skipped' ? 0 : 2) : entry.value}
+          {entry.name}: {typeof entry.value === 'number' ? `${entry.value.toFixed(2)}°` : entry.value}
         </div>
       ))}
     </div>
   )
 }
 
-function formatPercent(value: number) {
-  if (!Number.isFinite(value)) return '—'
-  return `${(value * 100).toFixed(1)}%`
-}
-
 export default function Home() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [selectedNodeId, setSelectedNodeId] = useState(architectureNodes[0].id)
   const [selectedLiteratureId, setSelectedLiteratureId] = useState(literature[0].id)
-  const [multiviewFilter, setMultiviewFilter] = useState<MultiviewFilter>('all')
-  const [runtimeMetric, setRuntimeMetric] = useState<RuntimeMetric>('hz')
-  const [runtimeGroup, setRuntimeGroup] = useState<'all' | 'two-round' | 'isolated'>('all')
-  const [selectedImu, setSelectedImu] = useState('6')
-  const [cameraWeight, setCameraWeight] = useState(62)
-  const [imuWeight, setImuWeight] = useState(76)
   const [trackerCount, setTrackerCount] = useState(6)
   const [hardwareView, setHardwareView] = useState<HardwareView>('pcb')
   const [demoView, setDemoView] = useState<DemoView>('overview')
-  const [trialStats, setTrialStats] = useState<TrialStats>({ tp: 18, fn: 2, fp: 2, tn: 18 })
 
   const selectedNode = architectureNodes.find((node) => node.id === selectedNodeId) ?? architectureNodes[0]
   const selectedLiterature = literature.find((item) => item.id === selectedLiteratureId) ?? literature[0]
-  const selectedReplay = replayRows.find((row) => row.imu === selectedImu) ?? replayRows[2]
-
-  const filteredMultiview = useMemo(() => {
-    return multiviewRows.filter((row) => {
-      if (multiviewFilter === 'all') return true
-      if (multiviewFilter === 'clear') return row.split.includes('清楚')
-      if (multiviewFilter === 'occluded') return row.split.includes('遮擋')
-      if (multiviewFilter === 'dev') return row.split.includes('開發')
-      return row.split.includes('未見')
-    })
-  }, [multiviewFilter])
-
-  const filteredRuntime = useMemo(() => {
-    return performanceRows.filter((row) => runtimeGroup === 'all' || row.group === runtimeGroup)
-  }, [runtimeGroup])
-
-  const cameraShare = cameraWeight / Math.max(cameraWeight + imuWeight, 1)
-  const imuShare = imuWeight / Math.max(cameraWeight + imuWeight, 1)
-  const fusionState = cameraShare > 0.72 ? '影像主導，IMU 用於修正旋轉' : imuShare > 0.72 ? 'IMU 主導，影像用於修正位置' : '雙來源競爭同一 SO(3) 旋轉'
 
   const variableLow = costRows.reduce((sum, row) => sum + row.low, 0)
   const variableHigh = costRows.reduce((sum, row) => sum + row.high, 0)
   const totalLow = variableLow * trackerCount + oneTimeCost.low
   const totalHigh = variableHigh * trackerCount + oneTimeCost.high
-
-  const precision = trialStats.tp / Math.max(trialStats.tp + trialStats.fp, 1)
-  const recall = trialStats.tp / Math.max(trialStats.tp + trialStats.fn, 1)
-  const f1 = (2 * precision * recall) / Math.max(precision + recall, Number.EPSILON)
-  const falseRate = trialStats.fp / Math.max(trialStats.fp + trialStats.tn, 1)
-  const recallTarget = 0.9
-  const falseTarget = 0.1
-  const trialPassed = recall >= recallTarget && falseRate <= falseTarget
-  const cpuChartRows = cpuBackendRows.map((row) => ({
-    variant: row.mode,
-    avgMs: Number(row.batch3.split(' / ')[0])
-  }))
 
   const nodeButton = (id: string) => {
     const node = architectureNodes.find((item) => item.id === id)!
@@ -206,7 +142,7 @@ export default function Home() {
             <span className="brand-mark" aria-hidden="true" />
             <span className="brand-text">
               <strong>AetherPose</strong>
-              <span>Interactive evidence report</span>
+              <span>Full-body motion capture</span>
             </span>
           </a>
           <nav className={`topnav ${mobileNavOpen ? 'open' : ''}`} aria-label="報告章節">
@@ -216,9 +152,9 @@ export default function Home() {
               </a>
             ))}
           </nav>
-          <div className="system-status" aria-label="系統狀態">
-            <span className="status-pill"><span className="status-dot" /> software pass</span>
-            <span className="status-pill"><span className="status-dot warn" /> perf open</span>
+          <div className="system-status" aria-label="系統配置">
+            <span className="status-pill"><span className="status-dot" /> 6 IMU</span>
+            <span className="status-pill"><span className="status-dot" /> 2 cameras</span>
           </div>
           <button
             type="button"
@@ -236,41 +172,41 @@ export default function Home() {
         <section id="overview" className="hero">
           <div className="hero-inner hero-grid">
             <div className="hero-copy">
-              <div className="kicker">Camera × variable IMU fusion</div>
+              <div className="kicker">Camera × IMU full-body motion capture</div>
               <h1>
                 AetherPose
                 <span>攝影機與慣性感測器融合之全身動作捕捉</span>
               </h1>
               <p className="hero-lede">
-                這個互動報告整合目前專題的系統架構、文獻定位、Wahba 融合方法、合成多視角結果、效能診斷、可變 IMU 重播、自製追蹤器成本與後續驗證規劃。所有數值都保留來源邊界：<strong>合成、模擬、軟體驗收與真人實測不混用。</strong>
+                六顆穿戴式追蹤器與兩台相機量測全身動作。資料經藍牙傳到電腦，完成部位指派與身體校正後，由姿態服務算出全身骨架，直接驅動網頁上的 3D 人體與 16 種體感遊戲。
               </p>
               <div className="hero-actions">
-                <a className="primary-action" href="#analysis">
-                  查看數據證據 <ArrowDownRight size={16} />
+                <a className="primary-action" href="#architecture">
+                  系統架構
                 </a>
                 <a className="secondary-action" href={repositoryUrl} target="_blank" rel="noreferrer">
                   GitHub 專案 <Github size={16} />
                 </a>
               </div>
               <div className="metric-rack" aria-label="核心數據">
-                <div className="metric-tile"><b>144/144</b><span>多視角合成測格完成</span></div>
-                <div className="metric-tile"><b>22.31%</b><span>母關節宏平均誤差改善</span></div>
-                <div className="metric-tile"><b>55.4 Hz</b><span>閉合流程模型吞吐</span></div>
-                <div className="metric-tile"><b>NT$710–1,072</b><span>自製追蹤器首輪估算／顆</span></div>
+                <div className="metric-tile"><b>6 顆</b><span>追蹤器：頭、骨盆、雙前臂、雙小腿</span></div>
+                <div className="metric-tile"><b>100 Hz</b><span>追蹤器 BLE 傳送</span></div>
+                <div className="metric-tile"><b>7–13%</b><span>相機＋IMU 比純 IMU 降低的四肢方向誤差（模擬評估）</span></div>
+                <div className="metric-tile"><b>16 種</b><span>體感遊戲，另有 Combat 攻防</span></div>
               </div>
             </div>
             <div className="hero-visual">
               <div className="visual-frame">
-                <img src={`${import.meta.env.BASE_URL}assets/aetherpose-overview.webp`} alt="AetherPose Three.js WebUI 介面與遊戲場景" />
+                <img src={`${import.meta.env.BASE_URL}assets/aetherpose-overview.webp`} alt="AetherPose 網頁介面與遊戲場景" />
                 <div className="visual-overlay">
                   <span className="tag"><span className="status-dot" /> 9009 backend</span>
                   <span className="tag"><span className="status-dot" /> 9010 pose</span>
-                  <span className="tag"><span className="status-dot warn" /> performance watch</span>
+                  <span className="tag"><span className="status-dot" /> 18080 web</span>
                 </div>
               </div>
               <div className="live-strip">
                 <div className="radar" aria-hidden="true" />
-                <p><strong>LOCAL PIPELINE</strong>　影像本機處理；IMU 可選配；WebUI、Rust backend、Python fusion 與 OSC 輸出形成完整展示路徑。</p>
+                <p><strong>END-TO-END</strong>　追蹤器硬體 → 韌體與 BLE → Rust 後端 → Python 姿態服務 → 網頁與體感遊戲。</p>
               </div>
             </div>
           </div>
@@ -278,20 +214,19 @@ export default function Home() {
 
         <section id="architecture" className="section">
           <div className="section-inner">
-            <SectionHeading index="01 / System map" title="系統不是單一模型，而是一條可觀測、可降級的資料鏈">
-              點選架構節點可檢視每段的輸入、限制與實作責任。設計重點是：任何來源失效時，系統保留已知部位並揭露狀態，而不是用假資料填滿全身。
+            <SectionHeading index="01 / System map" title="系統架構：從感測輸入到網頁互動">
+              點選各節點，檢視該段的輸入、輸出與實作內容。
             </SectionHeading>
             <div className="architecture-layout">
               <div className="architecture-map" aria-label="AetherPose 系統架構圖">
                 <div className="flow-column spread">
+                  {nodeButton('tracker')}
                   {nodeButton('camera')}
-                  {nodeButton('imu')}
                 </div>
                 <div className="flow-arrow" aria-hidden="true" />
                 <div className="flow-column spread">
                   {nodeButton('backend')}
-                  {nodeButton('fusion')}
-                  {nodeButton('globalpose')}
+                  {nodeButton('pose')}
                 </div>
                 <div className="flow-arrow" aria-hidden="true" />
                 <div className="flow-column spread">
@@ -318,10 +253,255 @@ export default function Home() {
           </div>
         </section>
 
-        <section id="literature" className="section section-alt">
+        <section id="hardware" className="section section-alt">
           <div className="section-inner">
-            <SectionHeading index="02 / Research position" title="文獻定位：不是重現某一個模型，而是補上可變輸入與工程容錯">
-              相關研究分別解決視覺關鍵點、稀疏 IMU、物理約束與單目融合。AetherPose 的位置是把這些需求收斂成一套本機可執行、可驗證的混合追蹤系統。
+            <SectionHeading index="02 / Hardware" title="追蹤器硬體：Nano 原型與自製電路板設計">
+              現有追蹤器以 Arduino Nano 33 BLE 為核心，裝進 3D 列印外殼；另完成整合運算、九軸感測與電源的自製電路板設計。
+            </SectionHeading>
+            <div className="grid-2" style={{ marginBottom: 18 }}>
+              <div className="panel">
+                <div className="panel-header">
+                  <div>
+                    <span className="kicker"><Cpu size={14} /> prototype</span>
+                    <h3>現有追蹤器</h3>
+                  </div>
+                </div>
+                <ul className="detail-list panel-body">
+                  {hardwarePrototype.map((part) => (
+                    <li key={part.label}><strong>{part.label}</strong>：{part.detail}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="panel">
+                <div className="panel-header">
+                  <div>
+                    <span className="kicker"><CircuitBoard size={14} /> custom PCB</span>
+                    <h3>自製追蹤器電路板</h3>
+                  </div>
+                </div>
+                <ul className="detail-list panel-body">
+                  {hardwareCustom.map((part) => (
+                    <li key={part.label}><strong>{part.label}</strong>：{part.detail}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <div className="hardware-layout">
+              <div className="panel">
+                <div className="panel-header">
+                  <div>
+                    <span className="kicker"><CircuitBoard size={14} /> design files</span>
+                    <h3>PCB／電路圖</h3>
+                  </div>
+                  <div className="segmented" aria-label="切換硬體圖">
+                    <button type="button" className="control-button" aria-pressed={hardwareView === 'pcb'} onClick={() => setHardwareView('pcb')}>PCB</button>
+                    <button type="button" className="control-button" aria-pressed={hardwareView === 'schematic'} onClick={() => setHardwareView('schematic')}>Schematic</button>
+                  </div>
+                </div>
+                <div className="hardware-image">
+                  <img
+                    src={`${import.meta.env.BASE_URL}assets/${hardwareView === 'pcb' ? 'custom-tracker-pcb.webp' : 'custom-tracker-schematic.webp'}`}
+                    alt={hardwareView === 'pcb' ? 'AetherPose 自製追蹤器 PCB 佈線圖' : 'AetherPose 自製追蹤器電路圖'}
+                  />
+                </div>
+              </div>
+              <div className="cost-calculator">
+                <div>
+                  <span className="kicker"><Gauge size={14} /> budget model</span>
+                  <h3>自製電路板首輪成本估算</h3>
+                </div>
+                <div className="slider-row">
+                  <div className="slider-label"><span>Tracker count</span><span>{trackerCount} 顆</span></div>
+                  <input
+                    aria-label="追蹤器數量"
+                    type="range"
+                    min="1"
+                    max="12"
+                    value={trackerCount}
+                    onChange={(event) => setTrackerCount(Number(event.target.value))}
+                  />
+                </div>
+                <div className="cost-total">
+                  <span>Estimated total</span>
+                  <b>NT${totalLow.toLocaleString('zh-TW')}–{totalHigh.toLocaleString('zh-TW')}</b>
+                  <span>含一次性工具與預備成本</span>
+                </div>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>項目</th><th>說明</th><th>單顆估算</th></tr>
+                    </thead>
+                    <tbody>
+                      {costRows.map((row) => (
+                        <tr key={row.item}>
+                          <td>{row.item}</td>
+                          <td>{row.note}</td>
+                          <td>NT${row.low}–{row.high}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="status-note">估算依參考價，不是供應商正式報價。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="workflow" className="section">
+          <div className="section-inner">
+            <SectionHeading index="03 / Workflow" title="穿戴與使用流程：連線、部位指派與身體校正">
+              每筆資料都帶著裝置 ID；後端依使用者指派的部位，把每顆追蹤器的資料對到正確的骨骼。
+            </SectionHeading>
+            <div className="grid-4" style={{ marginBottom: 18 }}>
+              {workflowSteps.map((item) => (
+                <div className="metric-card" key={item.step}>
+                  <span>{item.step}</span>
+                  <strong>{item.title}</strong>
+                  <span>{item.detail}</span>
+                </div>
+              ))}
+            </div>
+            <div className="panel">
+              <div className="panel-header">
+                <div>
+                  <span className="kicker"><ListChecks size={14} /> placement</span>
+                  <h3>六個配戴部位</h3>
+                </div>
+              </div>
+              <div className="metric-rack">
+                {placements.map((place) => (
+                  <div className="metric-tile" key={place}><b>{place}</b><span>1 顆追蹤器</span></div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="method" className="section section-alt">
+          <div className="section-inner">
+            <SectionHeading index="04 / Method" title="姿態服務的三項處理">
+              GlobalPose 由六顆 IMU 推出全身骨架後，依序進行時間差補償、感測器方向修正與相機修正。時間差補償採用既有方法；後兩項為本專題提出。
+            </SectionHeading>
+            <div className="grid-3">
+              {processingSteps.map((step) => (
+                <div className="panel" key={step.id}>
+                  <div className="panel-header">
+                    <div>
+                      <span className="kicker"><Network size={14} /> {step.origin}</span>
+                      <h3>{step.title}</h3>
+                    </div>
+                  </div>
+                  <p className="panel-body" style={{ paddingBottom: 0 }}>{step.summary}</p>
+                  <ul className="detail-list panel-body">
+                    {step.items.map((item) => <li key={item}>{item}</li>)}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="results" className="section">
+          <div className="section-inner">
+            <SectionHeading index="05 / Results" title="模擬評估：三種輸入的四肢方向誤差">
+              以公開動作資料的真值合成感測資料，比較純雙相機、純 IMU 與相機＋IMU。五組動作中，相機＋IMU 都比純 IMU 低 0.9–1.9°（7–13%），也比純雙相機低 56–65%。
+            </SectionHeading>
+            <div className="grid-2">
+              <div className="chart-panel">
+                <div className="panel-header">
+                  <div>
+                    <span className="kicker"><Gauge size={14} /> limb direction error</span>
+                    <h3>各組平均四肢方向誤差（°），越低越好</h3>
+                  </div>
+                </div>
+                <div className="chart-wrap">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={comparisonRows} margin={{ top: 18, right: 12, left: -12, bottom: 4 }}>
+                      <CartesianGrid stroke="#1a2540" vertical={false} />
+                      <XAxis dataKey="group" tick={{ fill: '#9fb2bf', fontSize: 11, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={{ stroke: '#2a3d5c' }} />
+                      <YAxis domain={[0, 35]} tick={{ fill: '#9fb2bf', fontSize: 12, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={false} />
+                      <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(34,211,238,0.06)' }} />
+                      <Legend wrapperStyle={{ color: '#9fb2bf', fontSize: 12 }} />
+                      <Bar dataKey="camera" name="純雙相機" fill="#f87171" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="imu" name="純 IMU" fill="#22d3ee" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="combined" name="相機＋IMU" fill="#fbbf24" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+              <div className="panel">
+                <div className="panel-header">
+                  <div>
+                    <span className="kicker"><FlaskConical size={14} /> per group</span>
+                    <h3>相機＋IMU 與純 IMU 的差距</h3>
+                  </div>
+                </div>
+                <div className="table-wrap" style={{ margin: '18px' }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>動作組</th><th>純 IMU</th><th>相機＋IMU</th><th>降低</th><th>30 次中較低</th></tr>
+                    </thead>
+                    <tbody>
+                      {comparisonRows.map((row) => (
+                        <tr key={row.group}>
+                          <td>{row.group}</td>
+                          <td>{row.imu.toFixed(2)}°</td>
+                          <td>{row.combined.toFixed(2)}°</td>
+                          <td>{(row.imu - row.combined).toFixed(2)}°</td>
+                          <td>{row.wins} 次</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <ul className="detail-list panel-body">
+                  {simulationSetup.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+                <div className="status-note" style={{ margin: '0 18px 18px' }}>純雙相機：兩台相機三角定位的骨骼方向。純 IMU：GlobalPose 加 IMU 處理，不用相機。相機＋IMU：同一路徑再以雙相機修正。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="games" className="section section-alt">
+          <div className="section-inner">
+            <SectionHeading index="06 / Games" title="網頁與體感遊戲：同一組關節驅動人體與判定">
+              玩家在網頁選擇遊戲、開始回合；畫面顯示目標、剩餘時間與即時分數，3D 人體跟著玩家動作。16 種遊戲共用同一副骨架，各自定義動作與得分方式。
+            </SectionHeading>
+            <div className="grid-2" style={{ marginBottom: 18 }}>
+              {games.map((game) => (
+                <div className="panel" key={game.title}>
+                  <div className="panel-header">
+                    <div>
+                      <span className="kicker"><Gamepad2 size={14} /> game</span>
+                      <h3>{game.title}</h3>
+                    </div>
+                  </div>
+                  <p className="panel-body">{game.detail}</p>
+                </div>
+              ))}
+            </div>
+            <div className="demo-tabs">
+              <div className="segmented" aria-label="切換展示畫面">
+                {(Object.keys(demoAssets) as DemoView[]).map((key) => (
+                  <button key={key} type="button" className="control-button" aria-pressed={demoView === key} onClick={() => setDemoView(key)}>
+                    {demoAssets[key].title}
+                  </button>
+                ))}
+              </div>
+              <div className="demo-stage">
+                <img src={demoAssets[demoView].src} alt={demoAssets[demoView].title} />
+                <div className="demo-caption"><strong>{demoAssets[demoView].title}</strong><br />{demoAssets[demoView].caption}</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="literature" className="section">
+          <div className="section-inner">
+            <SectionHeading index="07 / Research" title="相關研究與採用的方法">
+              點選各篇，檢視研究內容與本系統的關係。
             </SectionHeading>
             <div className="literature-layout">
               <div className="literature-list" role="list" aria-label="相關研究列表">
@@ -344,7 +524,7 @@ export default function Home() {
                   <h3>{selectedLiterature.title}</h3>
                 </div>
                 <div className="quote-block">{selectedLiterature.evidence}</div>
-                <div className="relation-box"><strong>與本專案的關係：</strong>{selectedLiterature.relation}</div>
+                <div className="relation-box"><strong>與本系統的關係：</strong>{selectedLiterature.relation}</div>
                 <a className="external-link" href={selectedLiterature.url} target="_blank" rel="noreferrer">
                   開啟論文來源 <ExternalLink size={14} />
                 </a>
@@ -353,512 +533,27 @@ export default function Home() {
           </div>
         </section>
 
-        <section id="fusion" className="section">
-          <div className="section-inner">
-            <SectionHeading index="03 / Fusion method" title="加權 Wahba：把骨架、IMU、時間先驗轉成同一個旋轉問題">
-              每個觀測先轉成 SMPL 的 body-local 目標方向，再在世界座標中競爭；SVD 求出 SO(3) 閉式解，Gauss–Newton 只做有限修正，避免小樣本誤差被無限放大。
-            </SectionHeading>
-            <div className="fusion-layout">
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><Network size={14} /> weighted SO(3) fit</span>
-                    <h3>核心公式與收斂流程</h3>
-                  </div>
-                </div>
-                <div className="formula-block">
-                  min<sub>R ∈ SO(3)</sub>&nbsp; Σ<sub>i</sub> w<sub>i</sub> ‖ v<sub>i</sub> − R d<sub>i</sub> ‖²
-                </div>
-                <ul className="detail-list">
-                  <li><strong>方向觀測：</strong>攝影機 FK、IMU 四元數、時間先驗與 GlobalPose 先驗都轉成 <code>(v, d, w)</code>。</li>
-                  <li><strong>抗異常值：</strong>Cauchy heavy-tailed residual 抑制遮擋下的長尾誤差。</li>
-                  <li><strong>有限修正：</strong>Gauss–Newton 最多 5 次；失敗時回退到上一幀或已知骨架。</li>
-                  <li><strong>v2 保護：</strong>24 個 SMPL 母關節的旋轉不直接被末端關鍵點覆寫。</li>
-                </ul>
-              </div>
-              <div className="slider-lab" aria-label="融合權重互動實驗">
-                <div>
-                  <span className="kicker"><FlaskConical size={14} /> interactive weight lab</span>
-                  <h3>模擬來源權重如何改變融合信任</h3>
-                </div>
-                <div className="slider-row">
-                  <div className="slider-label"><span>Camera observation</span><span>{cameraWeight}%</span></div>
-                  <input
-                    aria-label="攝影機觀測權重"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={cameraWeight}
-                    onChange={(event) => setCameraWeight(Number(event.target.value))}
-                  />
-                </div>
-                <div className="slider-row">
-                  <div className="slider-label"><span>IMU observation</span><span>{imuWeight}%</span></div>
-                  <input
-                    aria-label="IMU 觀測權重"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={imuWeight}
-                    onChange={(event) => setImuWeight(Number(event.target.value))}
-                  />
-                </div>
-                <div className="weight-meter" aria-label="正規化權重比例">
-                  <div className="weight-segment camera" style={{ width: `${cameraShare * 100}%` }}>camera {formatPercent(cameraShare)}</div>
-                  <div className="weight-segment imu" style={{ width: `${imuShare * 100}%` }}>imu {formatPercent(imuShare)}</div>
-                </div>
-                <div className="status-note"><strong>目前狀態：</strong>{fusionState}。這個控制器是方法解說，不代表資料中的實際權重。</div>
-                <div className="limitation-banner" style={{ minHeight: 0 }}>
-                  <AlertTriangle size={20} />
-                  <div><strong>關鍵限制</strong><br />IMU 觀測超過 250 ms、攝影機超過 300 ms 就不使用；缺少 GlobalPose 必要位置時直接停止全域模式。</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="analysis" className="section section-alt">
-          <div className="section-inner">
-            <SectionHeading index="04 / Synthetic evidence" title="多視角合成資料：相對改善成立，但絕對目標尚未達成">
-              144 個測格全部完成，fusion v2 對四種資料切分的母關節誤差都下降；但仍有 94 格未達研究目標，且 5 個清楚視角格的相機覆蓋率偏低。
-            </SectionHeading>
-            <div className="chart-grid two">
-              <div className="chart-panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><Gauge size={14} /> fusion v1 → v2</span>
-                    <h3>母關節平均誤差（度）</h3>
-                  </div>
-                  <div className="segmented" aria-label="篩選資料切分">
-                    {([
-                      ['all', '全部'],
-                      ['clear', '清楚'],
-                      ['occluded', '遮擋'],
-                      ['dev', '開發'],
-                      ['heldout', '未見']
-                    ] as Array<[MultiviewFilter, string]>).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        className="control-button"
-                        aria-pressed={multiviewFilter === value}
-                        onClick={() => setMultiviewFilter(value)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="chart-wrap">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={filteredMultiview} margin={{ top: 18, right: 12, left: -12, bottom: 4 }}>
-                      <CartesianGrid stroke="#1a2540" vertical={false} />
-                      <XAxis dataKey="split" tick={{ fill: '#9fb2bf', fontSize: 12, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={{ stroke: '#2a3d5c' }} />
-                      <YAxis domain={[0, 30]} tick={{ fill: '#9fb2bf', fontSize: 12, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={false} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(34,211,238,0.06)' }} />
-                      <Legend wrapperStyle={{ color: '#9fb2bf', fontSize: 12 }} />
-                      <ReferenceLine y={15} stroke="#fbbf24" strokeDasharray="4 4" label={{ value: 'target 15°', fill: '#fbbf24', fontSize: 11 }} />
-                      <Bar dataKey="before" name="v1 baseline" fill="#f87171" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="after" name="v2 protected" fill="#22d3ee" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><AlertTriangle size={14} /> evidence boundary</span>
-                    <h3>這張圖不能單獨宣稱真人可用</h3>
-                  </div>
-                </div>
-                <div className="metric-rack">
-                  <div className="metric-tile"><b>94/144</b><span>未達絕對研究目標</span></div>
-                  <div className="metric-tile"><b>5</b><span>低相機覆蓋測格</span></div>
-                  <div className="metric-tile"><b>25.64° → 19.92°</b><span>宏平均 before → after</span></div>
-                  <div className="metric-tile"><b>合成資料</b><span>非真人動作實測</span></div>
-                </div>
-                <div className="coverage-list">
-                  {coverageFailures.map((failure) => (
-                    <div className="coverage-item" key={failure.cell}>
-                      <XCircle size={18} color="#f87171" />
-                      <span><strong>{failure.cell}</strong>　相機覆蓋率 {failure.fraction.toFixed(1)}%</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="runtime" className="section">
-          <div className="section-inner">
-            <SectionHeading index="05 / Runtime diagnosis" title="效能已從不可用修到可展示，但穩定 ≥15 Hz 仍是未解問題">
-              閉合流程診斷確認有效輸出與模型吞吐改善；瀏覽器環境測試則顯示 FPS 仍受測量方式、WebSocket 訊息量與瀏覽器效能影響。
-            </SectionHeading>
-            <div className="metric-rack" aria-label="閉合流程改善">
-              <div className="metric-tile"><b>{closedPipeline.before.hz} → {closedPipeline.after.hz} Hz</b><span>模型吞吐 5s → 15s 窗口</span></div>
-              <div className="metric-tile"><b>{closedPipeline.before.startup} → {closedPipeline.after.startup} s</b><span>啟動至穩定輸出</span></div>
-              <div className="metric-tile"><b>{closedPipeline.before.valid.toFixed(1)}% → {closedPipeline.after.valid}%</b><span>有效姿態輸出比例</span></div>
-              <div className="metric-tile"><b>{globalPoseComparison.after.hz} Hz / {globalPoseComparison.after.latency} ms</b><span>GlobalPose 吞吐／延遲</span></div>
-            </div>
-            <div className="chart-grid two">
-              <div className="chart-panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><Activity size={14} /> browser runtime</span>
-                    <h3>瀏覽器量測：FPS 與跳過幀</h3>
-                  </div>
-                  <div className="segmented" aria-label="切換執行組別">
-                    <button type="button" className="control-button" aria-pressed={runtimeGroup === 'all'} onClick={() => setRuntimeGroup('all')}>全部</button>
-                    <button type="button" className="control-button" aria-pressed={runtimeGroup === 'two-round'} onClick={() => setRuntimeGroup('two-round')}>Two-round</button>
-                    <button type="button" className="control-button" aria-pressed={runtimeGroup === 'isolated'} onClick={() => setRuntimeGroup('isolated')}>Isolated</button>
-                  </div>
-                </div>
-                <div className="segmented" style={{ margin: '0 20px 10px' }} aria-label="切換量測指標">
-                  <button type="button" className="control-button" aria-pressed={runtimeMetric === 'hz'} onClick={() => setRuntimeMetric('hz')}>FPS</button>
-                  <button type="button" className="control-button" aria-pressed={runtimeMetric === 'skipped'} onClick={() => setRuntimeMetric('skipped')}>Skipped frames</button>
-                </div>
-                <div className="chart-wrap">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={filteredRuntime} margin={{ top: 18, right: 12, left: -8, bottom: 4 }}>
-                      <CartesianGrid stroke="#1a2540" vertical={false} />
-                      <XAxis dataKey="phase" tick={{ fill: '#9fb2bf', fontSize: 12, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={{ stroke: '#2a3d5c' }} />
-                      <YAxis tick={{ fill: '#9fb2bf', fontSize: 12, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={false} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(52,211,153,0.06)' }} />
-                      {runtimeMetric === 'hz' && <ReferenceLine y={15} stroke="#fbbf24" strokeDasharray="4 4" label={{ value: '15 Hz', fill: '#fbbf24', fontSize: 11 }} />}
-                      <Bar dataKey={runtimeMetric} name={runtimeMetric === 'hz' ? 'FPS' : 'Skipped frames'} fill={runtimeMetric === 'hz' ? '#34d399' : '#fbbf24'} radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-              <div className="chart-panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><ShieldCheck size={14} /> CPU backend</span>
-                    <h3>姿態後端 CPU 成本</h3>
-                  </div>
-                </div>
-                <div className="chart-wrap">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={cpuChartRows} layout="vertical" margin={{ top: 12, right: 42, left: 28, bottom: 12 }}>
-                      <CartesianGrid stroke="#1a2540" horizontal={false} />
-                      <XAxis type="number" hide />
-                      <YAxis dataKey="variant" type="category" width={128} tick={{ fill: '#9fb2bf', fontSize: 11, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={false} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(34,211,238,0.06)' }} />
-                      <Bar dataKey="avgMs" name="平均 ms" fill="#22d3ee" radius={[0, 6, 6, 0]}>
-                        <LabelList dataKey="avgMs" position="right" formatter={(value: number) => `${value.toFixed(1)} ms`} fill="#e7f4f6" fontSize={11} />
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-            </div>
-            <div className="limitation-banner">
-              <AlertTriangle size={22} />
-              <div><strong>未關閉風險：</strong>瀏覽器量測仍出現 9.8／12.5 Hz 階段，穩定 ≥15 Hz 尚未達成。GlobalPose 雖在診斷中從 {globalPoseComparison.before.hz} Hz 提升到 {globalPoseComparison.after.hz} Hz、延遲降至 {globalPoseComparison.after.latency} ms；因此「軟體驗收通過」不能等同「穩定 60 FPS 成品」。</div>
-            </div>
-          </div>
-        </section>
-
-        <section id="replay" className="section section-alt">
-          <div className="section-inner">
-            <SectionHeading index="06 / Variable IMU replay" title="同一 90 幀影像來源下，2 顆以上虛擬 IMU 可補滿 540 次姿態">
-              這是固定來源的軟體重播，用來驗證可變 IMU 路徑、姿態輸出與 runner 成本；它不等於真實感測器雜訊或人體動作準確率。
-            </SectionHeading>
-            <div className="replay-grid">
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><MonitorPlay size={14} /> replay condition</span>
-                    <h3>選擇 IMU 配置</h3>
-                  </div>
-                </div>
-                <div className="imu-selector" aria-label="選擇 IMU 數量">
-                  {supportedImuCounts.map((count) => (
-                    <button
-                      key={count}
-                      type="button"
-                      className="imu-button"
-                      aria-pressed={String(count) === selectedReplay.imu}
-                      onClick={() => setSelectedImu(String(count))}
-                    >
-                      {count}
-                      <span>IMU</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="metric-rack">
-                  <div className="metric-tile"><b>{selectedReplay.poses}</b><span>輸出姿態數</span></div>
-                  <div className="metric-tile"><b>{formatPercent(selectedReplay.poses / 540)}</b><span>理論 540 次覆蓋</span></div>
-                  <div className="metric-tile"><b>{selectedReplay.p95.toFixed(2)} ms</b><span>runner CPU p95</span></div>
-                </div>
-              </div>
-              <div className="panel replay-stat" aria-live="polite">
-                <div>
-                  <span className="kicker">{selectedReplay.poses === 540 ? 'complete output' : 'camera-only partial'}</span>
-                  <h3>{selectedReplay.imu} IMU replay</h3>
-                </div>
-                <p>{selectedReplay.note}；median {selectedReplay.median.toFixed(2)} ms，p95 {selectedReplay.p95.toFixed(2)} ms。</p>
-                <div className="metric-grid">
-                  <div className="metric-card"><span>source frames</span><strong>90</strong><span>RGB frames</span></div>
-                  <div className="metric-card"><span>duration</span><strong>18 s</strong><span>camera 5 Hz</span></div>
-                  <div className="metric-card"><span>virtual IMU</span><strong>30 Hz</strong><span>kinematic source</span></div>
-                  <div className="metric-card"><span>status</span><strong>{selectedReplay.poses === 540 ? 'PASS' : 'PARTIAL'}</strong><span>software replay</span></div>
-                </div>
-              </div>
-            </div>
-            <div className="chart-panel" style={{ marginTop: 18 }}>
-              <div className="panel-header">
-                <div>
-                  <span className="kicker"><Gauge size={14} /> output completeness</span>
-                  <h3>姿態輸出數與 p95 成本</h3>
-                </div>
-              </div>
-              <div className="chart-wrap short">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={replayRows} margin={{ top: 20, right: 12, left: -12, bottom: 4 }}>
-                    <CartesianGrid stroke="#1a2540" vertical={false} />
-                    <XAxis dataKey="imu" tick={{ fill: '#9fb2bf', fontSize: 12, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={{ stroke: '#2a3d5c' }} />
-                    <YAxis yAxisId="left" domain={[0, 560]} tick={{ fill: '#9fb2bf', fontSize: 12, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={false} />
-                    <YAxis yAxisId="right" orientation="right" domain={[0, 20]} tick={{ fill: '#9fb2bf', fontSize: 12, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={false} />
-                    <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(251,191,36,0.06)' }} />
-                    <Legend wrapperStyle={{ color: '#9fb2bf', fontSize: 12 }} />
-                    <Bar yAxisId="left" dataKey="poses" name="輸出姿態數" fill="#22d3ee" radius={[6, 6, 0, 0]} />
-                    <Bar yAxisId="right" dataKey="p95" name="p95 ms" fill="#fbbf24" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="hardware" className="section">
-          <div className="section-inner">
-            <SectionHeading index="07 / Hardware & cost" title="自製追蹤器：六顆首輪估算 NT$4,262–6,432，但尚未完成硬體驗收">
-              目前板卡是 45 × 48 mm 的兩層 provisional design；獨立檢查已通過，KiCad ERC/DRC、打樣、焊接、韌體與實際追蹤驗證仍待完成。
-            </SectionHeading>
-            <div className="hardware-layout">
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><CircuitBoard size={14} /> design evidence</span>
-                    <h3>PCB / schematic viewer</h3>
-                  </div>
-                  <div className="segmented" aria-label="切換硬體圖">
-                    <button type="button" className="control-button" aria-pressed={hardwareView === 'pcb'} onClick={() => setHardwareView('pcb')}>PCB</button>
-                    <button type="button" className="control-button" aria-pressed={hardwareView === 'schematic'} onClick={() => setHardwareView('schematic')}>Schematic</button>
-                  </div>
-                </div>
-                <div className="hardware-image">
-                  <img
-                    src={`${import.meta.env.BASE_URL}assets/${hardwareView === 'pcb' ? 'custom-tracker-pcb.webp' : 'custom-tracker-schematic.webp'}`}
-                    alt={hardwareView === 'pcb' ? 'AetherPose 自製追蹤器 PCB 佈線圖' : 'AetherPose 自製追蹤器電路圖'}
-                  />
-                </div>
-                <div className="coverage-list">
-                  {hardwareChecks.map((check) => (
-                    <div className="coverage-item" key={check.label}>
-                      {check.status === 'PASS' ? <CheckCircle2 size={18} color="#34d399" /> : <XCircle size={18} color="#f87171" />}
-                      <span><strong>{check.label} · {check.status}</strong>　{check.detail}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="cost-calculator">
-                <div>
-                  <span className="kicker"><Gauge size={14} /> budget model</span>
-                  <h3>依追蹤器數量估算首輪成本</h3>
-                </div>
-                <div className="slider-row">
-                  <div className="slider-label"><span>Tracker count</span><span>{trackerCount} 顆</span></div>
-                  <input
-                    aria-label="追蹤器數量"
-                    type="range"
-                    min="1"
-                    max="12"
-                    value={trackerCount}
-                    onChange={(event) => setTrackerCount(Number(event.target.value))}
-                  />
-                </div>
-                <div className="cost-total">
-                  <span>Estimated total</span>
-                  <b>NT${totalLow.toLocaleString('zh-TW')}–{totalHigh.toLocaleString('zh-TW')}</b>
-                  <span>含一次性工具與預備成本</span>
-                </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr><th>項目</th><th>規格</th><th>單價估算</th></tr>
-                    </thead>
-                    <tbody>
-                      {costRows.map((row) => (
-                        <tr key={row.item}>
-                          <td>{row.item}</td>
-                          <td>{row.note}</td>
-                          <td>NT${row.low}–{row.high}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="status-note"><strong>邊界：</strong>這是 engineering budget，不是供應商正式報價；未含多次改版、壞品、工時與外殼。</div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="validation" className="section section-alt">
-          <div className="section-inner">
-            <SectionHeading index="08 / Validation plan" title="軟體驗收已通過；下一步需要把動作評估與真人驗證分開做">
-              最新完整軟體套件以 exit code 0 通過 768 項瀏覽器檢查與環境預檢；動作品質仍要用獨立 trial protocol 驗證召回率、誤判率與 F1。
-            </SectionHeading>
-            <div className="chart-grid two" style={{ marginBottom: 18 }}>
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><ShieldCheck size={14} /> software acceptance</span>
-                    <h3>已完成的軟體證據</h3>
-                  </div>
-                </div>
-                <div className="metric-rack">
-                  {acceptanceMetrics.map((metric) => (
-                    <div className="metric-tile" key={metric.label}><b>{metric.value}</b><span>{metric.label}</span></div>
-                  ))}
-                </div>
-                <div className="coverage-list">
-                  {reliabilityEvidence.map((evidence) => (
-                    <div className="coverage-item" key={evidence}>
-                      <CheckCircle2 size={18} color="#34d399" />
-                      <span>{evidence}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker"><FlaskConical size={14} /> validation layers</span>
-                    <h3>證據層級不能混用</h3>
-                  </div>
-                </div>
-                {validationLayers.map((layer) => (
-                  <div className="validation-item" key={layer.id}>
-                    <span>{layer.target}</span>
-                    <div>
-                      <strong>{layer.title}</strong>
-                      <p>{layer.items.join('；')}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="validation-layout">
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <span className="kicker">trial protocol</span>
-                    <h3>深蹲 trial 判定規格</h3>
-                  </div>
-                </div>
-                <div className="metric-grid">
-                  <div className="metric-card"><span>positive</span><strong>{actionEvaluation.positives}</strong><span>有效深蹲／每人</span></div>
-                  <div className="metric-card"><span>negative</span><strong>{actionEvaluation.negatives}</strong><span>非深蹲動作／每人</span></div>
-                  <div className="metric-card"><span>recall target</span><strong>{actionEvaluation.recallTarget}</strong><span>每人</span></div>
-                  <div className="metric-card"><span>false target</span><strong>{actionEvaluation.falseRateTarget}</strong><span>每人</span></div>
-                </div>
-                <ul className="detail-list">
-                  <li><strong>參與者：</strong>{actionEvaluation.participants}</li>
-                  <li><strong>限制：</strong>{actionEvaluation.note}</li>
-                </ul>
-              </div>
-              <div className="trial-lab" aria-label="動作評估指標互動計算">
-                <div>
-                  <span className="kicker">interactive confusion matrix</span>
-                  <h3>調整 trial 結果，立即檢查是否達標</h3>
-                </div>
-                <div className="trial-inputs">
-                  {([
-                    ['TP', 'tp'],
-                    ['FN', 'fn'],
-                    ['FP', 'fp'],
-                    ['TN', 'tn']
-                  ] as Array<[string, keyof TrialStats]>).map(([label, key]) => (
-                    <label key={key}>
-                      <span>{label}</span>
-                      <input
-                        aria-label={`${label} trial count`}
-                        type="number"
-                        min="0"
-                        max="40"
-                        value={trialStats[key]}
-                        onChange={(event) => setTrialStats((current) => ({ ...current, [key]: Number(event.target.value) }))}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div className="trial-results" aria-live="polite">
-                  <div className="metric-tile"><b>{formatPercent(recall)}</b><span>Recall / Sensitivity</span></div>
-                  <div className="metric-tile"><b>{formatPercent(precision)}</b><span>Precision</span></div>
-                  <div className="metric-tile"><b>{formatPercent(f1)}</b><span>F1 score</span></div>
-                  <div className="metric-tile"><b>{formatPercent(falseRate)}</b><span>Negative false rate</span></div>
-                </div>
-                <div className={`limitation-banner ${trialPassed ? 'success' : ''}`} style={{ minHeight: 0 }}>
-                  {trialPassed ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
-                  <div><strong>{trialPassed ? '目前達到 trial 目標' : '目前未達 trial 目標'}</strong><br />需 recall ≥90% 且 negative false-detection ≤10%；這仍不是連續動作品質或 3D 關節誤差。</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="demo" className="section">
-          <div className="section-inner">
-            <SectionHeading index="09 / Product demo" title="展示重點：追蹤、遊戲與狀態揭露在同一個本機 WebUI">
-              WebUI 不只是視覺化骨架；它同時承擔校正、追蹤器註冊、CSV/OSC 控制、遊戲入口與來源狀態標示，讓「看得到結果」與「知道資料從哪裡來」同時成立。
-            </SectionHeading>
-            <div className="demo-tabs">
-              <div className="segmented" aria-label="切換展示畫面">
-                {(Object.keys(demoAssets) as DemoView[]).map((key) => (
-                  <button key={key} type="button" className="control-button" aria-pressed={demoView === key} onClick={() => setDemoView(key)}>
-                    {demoAssets[key].title}
-                  </button>
-                ))}
-              </div>
-              <div className="demo-stage">
-                <img src={demoAssets[demoView].src} alt={demoAssets[demoView].title} />
-                <div className="demo-caption"><strong>{demoAssets[demoView].title}</strong><br />{demoAssets[demoView].caption}</div>
-              </div>
-            </div>
-          </div>
-        </section>
-
         <section id="sources" className="section section-alt">
           <div className="section-inner">
-            <SectionHeading index="10 / Sources & limits" title="資料來源公開可追溯，限制也必須同頁呈現">
-              這個網頁刻意把 repository、論文、硬體文件與驗證狀態放在同一個入口；引用時可直接回到原始文件檢查。
+            <SectionHeading index="08 / Sources" title="原始碼、硬體與資料集">
+              程式碼、硬體設計與評估使用的動作資料集。
             </SectionHeading>
             <div className="source-grid">
               {sourceLinks.map((link) => (
                 <a key={link.url} className="source-card" href={link.url} target="_blank" rel="noreferrer">
-                  <span>{link.url.includes('/docs/') ? 'DOCUMENT' : link.url.includes('/hardware/') ? 'HARDWARE' : 'REPOSITORY'}</span>
+                  <span>{link.url.includes('/hardware/') ? 'HARDWARE' : link.url.startsWith(repositoryUrl) ? 'REPOSITORY' : 'EXTERNAL'}</span>
                   <strong>{link.label}</strong>
-                  <span>{link.url.replace('https://github.com/thousandflame1000/aetherpose', 'GitHub')} <ExternalLink size={12} /></span>
+                  <span>{link.url.replace(repositoryUrl, 'GitHub')} <ExternalLink size={12} /></span>
                 </a>
               ))}
-            </div>
-            <div className="limitation-banner">
-              <AlertTriangle size={22} />
-              <div>
-                <strong>結論邊界：</strong>AetherPose 已證明可變 IMU 路徑、軟體驗收、合成融合改善與 Windows 展示流程可行；但瀏覽器穩定 FPS、真人準確率、實體硬體驗收與長時間使用可靠性仍未完成。
-              </div>
             </div>
           </div>
         </section>
       </main>
 
       <footer className="footer">
-        <span>AetherPose interactive report · Camera + optional IMU full-body motion capture</span>
-        <span>Local-first architecture · evidence-separated reporting</span>
+        <span>AetherPose · Camera + IMU full-body motion capture</span>
+        <span>國立臺東大學資訊工程學系 · 115 學年度資訊專題</span>
       </footer>
     </div>
   )

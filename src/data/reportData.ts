@@ -23,241 +23,187 @@ export const repositoryUrl = 'https://github.com/thousandflame1000/aetherpose'
 
 export const architectureNodes: ArchitectureNode[] = [
   {
-    id: 'camera',
-    label: 'Camera + MediaPipe',
-    eyebrow: 'LOCAL VISION',
-    summary: 'Pose Landmarker Full 在本機產生 33 個人體點、可見度與存在度；影像不上傳雲端。',
+    id: 'tracker',
+    label: '追蹤器與韌體',
+    eyebrow: 'WEARABLE',
+    summary: '每顆追蹤器以 Arduino Nano 33 BLE 內建的 LSM9DS1 九軸感測器量測動作，韌體以 x-io Fusion AHRS 算出方向四元數，再經 BLE 傳回電腦。',
     details: [
-      '影像觀測超過 300 ms 即排除，出鏡與低可信部位會降低權重。',
-      '單鏡頭人體點是相對骨盆估計，不保證絕對尺度或場景位置。',
-      '臉部平面可補足頭部方向，但低可信臉部不參與。'
+      '每筆封包包含方向四元數、加速度、角速度、裝置 ID、序號與電量，並以 CRC-16 檢查內容。',
+      '感測器以 119 Hz 取樣，BLE 每 10 ms 傳送一筆。',
+      '電腦端校正後的方向可經 BLE 同步特徵寫回追蹤器。'
     ],
     metrics: [
-      ['33', 'body keypoints'],
-      ['300 ms', 'freshness limit'],
-      ['Local', 'image processing']
-    ],
-    accent: 'cyan'
-  },
-  {
-    id: 'imu',
-    label: '可變 IMU 追蹤器',
-    eyebrow: 'SPARSE INERTIAL',
-    summary: '支援 0、1、2、4、6、7、12、19 顆等已測配置；每個部位最多一顆，未校正不參與。',
-    details: [
-      'IMU 資料超過 250 ms 即排除，缺資料不用 T-pose 或假量測填補。',
-      'Nano 33 BLE 原始左手系資料會先轉入已校正世界座標。',
-      '可變數量不代表任意位置免校正，也不代表少數 IMU 可完整觀測全身。'
-    ],
-    metrics: [
-      ['19', 'body slots'],
-      ['250 ms', 'freshness limit'],
-      ['100 Hz', 'BLE target']
+      ['9 軸', 'LSM9DS1'],
+      ['119 Hz', '感測取樣'],
+      ['100 Hz', 'BLE 傳送']
     ],
     accent: 'mint'
   },
   {
-    id: 'backend',
-    label: 'Rust 後端 aetherpose.exe',
-    eyebrow: 'STATE + I/O',
-    summary: '負責 BLE／UDP、追蹤器指派、設定、IK、OSC、CSV 錄製與本機 WebSocket。',
+    id: 'camera',
+    label: '雙相機與 MediaPipe',
+    eyebrow: 'VISION',
+    summary: '兩台相機各自以 MediaPipe Pose Landmarker 找出 33 個人體關鍵點，再以三角定位取得 3D 關節；相鄰關節的連線就是骨骼方向。',
     details: [
-      '9009 只接受本機頁面；UDP 9003／9002 在不信任網路需以防火牆限制。',
-      'NaN、無限值與非法四元數會被丟棄，不進入濾波或 IK。',
-      '錄音式批次、設定範圍與 WebSocket Origin 皆有防護。'
+      '信心低於 0.65 的關鍵點不參與三角定位。',
+      '影像只在本機處理，不上傳。',
+      '只接一台相機時，依人體關鍵點在畫面中的大小與位置估計人在場景中的位置，不需要標記。'
     ],
     metrics: [
-      ['ws :9009', 'backend state'],
-      ['UDP :9003', 'tracker input'],
-      ['CSV', 'recording']
+      ['33', '人體關鍵點'],
+      ['2', '相機'],
+      ['0.65', '信心門檻']
+    ],
+    accent: 'cyan'
+  },
+  {
+    id: 'backend',
+    label: 'Rust 後端',
+    eyebrow: 'STATE + I/O',
+    summary: '負責 BLE／UDP 接收、裝置辨識、部位指派、設定、OSC、CSV 錄製與本機 WebSocket。',
+    details: [
+      '連線失敗的追蹤器依等待時間重試，等待由 2 秒倍增到最多 30 秒，不擋住其他追蹤器連線。',
+      'NaN、無限值與非法四元數在進入處理前就丟棄。',
+      'WebSocket 只接受本機頁面連線。'
+    ],
+    metrics: [
+      ['ws :9009', '後端狀態'],
+      ['UDP :9003', '追蹤器輸入'],
+      ['CSV', '錄製']
     ],
     accent: 'amber'
   },
   {
-    id: 'fusion',
-    label: 'Python HybridRunner',
-    eyebrow: 'WEIGHTED FUSION',
-    summary: '把影像骨段、已校正 IMU、時間先驗與 GlobalPose 先驗轉成方向觀測，逐關節解加權 Wahba。',
+    id: 'pose',
+    label: 'Python 姿態服務',
+    eyebrow: 'POSE SERVICE',
+    summary: '把校正後的六顆 IMU 送入 GlobalPose 推出全身骨架，補償各來源的時間差，再以 IMU 與雙相機量到的四肢方向修正結果。',
     details: [
-      'SVD 解位於 SO(3)，前向運動學保留 SMPL 固定骨長。',
-      'Cauchy heavy-tailed residual 降低異常值拉力；Gauss–Newton 最多五步。',
-      'Fusion v2 加入影像／IMU 一致性與母關節保護。'
+      '輸出 24 個 SMPL 關節旋轉與身體位移，經 9010 串流給網頁。',
+      '六個 GlobalPose 輸入部位中有一個短暫遺失時，沿用最後一筆資料最多 3 秒。',
+      '相機修正目標超過 0.3 秒沒有新量測就停止使用。'
     ],
     metrics: [
-      ['24', 'SMPL joints'],
-      ['SO(3)', 'rotation fit'],
-      ['≤5', 'GN iterations']
+      ['24', 'SMPL 關節'],
+      ['6', 'GlobalPose 輸入'],
+      ['ws :9010', '姿態串流']
     ],
     accent: 'cyan'
-  },
-  {
-    id: 'globalpose',
-    label: 'GlobalPose 先驗',
-    eyebrow: 'PHYSICS PRIOR',
-    summary: '只有雙前臂、雙小腿、頭與 Hip 0 六個位置同時有效時才採用姿態與位移先驗。',
-    details: [
-      'Chest 2 不會冒充骨盆；任一必要位置缺失即退出。',
-      '官方 GPNet 與原生物理求解器保留在隔離環境。',
-      '融合後的輸出不宣稱等同完整 GlobalPose 物理優化。'
-    ],
-    metrics: [
-      ['6', 'required slots'],
-      ['Hip 0', 'required'],
-      ['CUDA/CPU', 'runtime']
-    ],
-    accent: 'mint'
   },
   {
     id: 'webui',
-    label: 'Three.js WebUI',
+    label: 'Three.js 網頁',
     eyebrow: 'INTERACTION',
-    summary: '顯示 3D 人體、追蹤器狀態、校正流程、16 種身體遊戲與 Combat 對戰。',
+    summary: '連線、部位指派、身體校正、3D 人體顯示、16 種體感遊戲與 Combat 攻防都在同一個本機網頁。',
     details: [
-      '18080 提供本機頁面與工具 API；9010 提供姿態串流。',
-      '來源中斷時顯示部分追蹤並暫停計分，不把示範資料混成實測。',
-      '頁面可直接蒙皮 SMPL mesh，姿態訊息只需傳 24 個關節旋轉。'
+      '網頁依 24 個關節旋轉直接蒙皮 SMPL 人體。',
+      '每顆追蹤器的更新率、遺失率與電量持續顯示。',
+      '人體顯示與遊戲判定使用同一組關節。'
     ],
     metrics: [
-      ['18080', 'local web'],
-      ['ws :9010', 'pose stream'],
-      ['16', 'body games']
+      ['18080', '本機網頁'],
+      ['16', '體感遊戲'],
+      ['SMPL', '人體模型']
     ],
-    accent: 'cyan'
+    accent: 'mint'
   },
   {
     id: 'outputs',
     label: '外部輸出',
     eyebrow: 'APPLICATION',
-    summary: 'OSC 可輸出至 VRChat；CSV 保存骨架；Quest 頭顯橋接以 UDP 9002 進入。',
+    summary: 'OSC 可把追蹤點送到 VRChat；CSV 保存骨架資料供之後分析。',
     details: [
-      'OSC 依 VRChat Tracker 規格輸出髖、胸、雙腳、雙膝、雙肘與 head。',
-      'Quest 資料超過 500 ms 不使用，避免舊姿態永久固定頭手。',
-      '輸出可用，但真人精度與端到端延遲仍需獨立實測。'
+      'OSC 依 VRChat 追蹤器規格輸出身體各部位的位置與旋轉。',
+      'CSV 錄製的批次大小與寫入間隔有上下限。'
     ],
     metrics: [
       ['OSC :9000', 'VRChat'],
-      ['UDP :9002', 'Quest bridge'],
-      ['500 ms', 'headset limit']
+      ['CSV', '骨架紀錄']
     ],
     accent: 'red'
   }
 ]
 
-export const literature: LiteratureItem[] = [
+export const placements = ['頭', '骨盆', '左前臂', '右前臂', '左小腿', '右小腿']
+
+export const workflowSteps = [
+  { step: '01', title: '連線', detail: '確認追蹤器在線，資料持續更新。' },
+  { step: '02', title: '指派部位', detail: '依裝置 ID 對應身體部位，區分左右。' },
+  { step: '03', title: '身體校正', detail: 'T 字姿勢取得各裝置的安裝方向；向前鞠躬確定人體朝前的方向。' },
+  { step: '04', title: '開始互動', detail: '確認 3D 人體跟著動作，再選擇遊戲與回合。' }
+]
+
+export const processingSteps = [
   {
-    id: 'mediapipe',
-    title: 'MediaPipe / BlazePose',
-    year: '2019 / 2020',
-    venue: 'Google / arXiv',
-    role: '視覺基礎',
-    evidence: '33 個身體關鍵點；BlazePose 在 Pixel 2 上可超過 30 FPS。',
-    relation: 'AetherPose 用它取得本機影像觀測，但把遮擋與低可信點當成權重問題，而不是唯一真值。',
-    url: 'https://arxiv.org/abs/2006.10204'
+    id: 'timing',
+    title: '時間差補償',
+    origin: '既有方法',
+    summary: 'IMU、GlobalPose 與相機的資料各自晚了不同的時間；先把三者對齊到同一個當下。',
+    items: [
+      '以陀螺儀角速度把 IMU 方向往前預測，最多 50 ms [LaValle 2014]。',
+      'GlobalPose 的結果以之後收到的感測器方向轉到當下 [van Waveren 2016]。',
+      '較晚到的相機量測先對照拍攝當時的姿態，再套用到當下 [Larsen et al. 1998]。'
+    ]
   },
   {
-    id: 'transpose',
-    title: 'TransPose',
-    year: '2021',
-    venue: 'ACM TOG',
-    role: '稀疏 IMU 基準',
-    evidence: '以六顆慣性感測器即時估計 3D 人體位移與姿態。',
-    relation: '舊流程保留作回歸參考；新版本預設改為 HybridRunner，不再把 TransPose 當唯一推論來源。',
-    url: 'https://dl.acm.org/doi/abs/10.1145/3450626.3459786'
+    id: 'imu',
+    title: '感測器方向修正',
+    origin: '本專題',
+    summary: 'GlobalPose 輸出的骨骼方向，往該部位 IMU 實際量到的方向拉近一部分。',
+    items: [
+      '前臂與小腿拉近 60%，頭與骨盆拉近 25%。',
+      '其他關節保留 GlobalPose 的結果。'
+    ]
   },
   {
-    id: 'pip',
-    title: 'Physical Inertial Poser',
-    year: '2022',
-    venue: 'CVPR',
-    role: '物理約束',
-    evidence: '以 physics-aware 方法改善稀疏 IMU 追蹤的全身姿態與位移合理性。',
-    relation: '提供「物理先驗能限制漂移與不合理運動」的研究背景；本專案不重現其完整方法。',
-    url: 'https://ieeexplore.ieee.org/abstract/document/9879760/'
-  },
-  {
-    id: 'robustcap',
-    title: 'Pan et al. / RobustCap',
-    year: '2023',
-    venue: 'SIGGRAPH Asia',
-    role: '單鏡頭＋稀疏 IMU 融合',
-    evidence: '使用單目影像與六顆 IMU，以雙座標融合與退化回饋處理遮擋。',
-    relation: 'AetherPose 與它同屬混合追蹤，但重點放在可變 IMU 數量、可解釋權重與本機系統整合。',
-    url: 'https://dl.acm.org/doi/abs/10.1145/3610548.3618145'
-  },
-  {
-    id: 'diffusionposer',
-    title: 'DiffusionPoser',
-    year: '2024',
-    venue: 'CVPR',
-    role: '可變感測器數量',
-    evidence: '支援預定位置中 1–13 顆 IMU 組合，使用 autoregressive diffusion 重建動作。',
-    relation: '證明可變稀疏感測器是重要方向；AetherPose 採工程融合基線，未接入此學習模型。',
-    url: 'https://arxiv.org/abs/2308.16682'
-  },
-  {
-    id: 'globalpose-paper',
-    title: 'Global motion with physics',
-    year: '2025',
-    venue: 'ACM TOG',
-    role: '全局運動先驗',
-    evidence: '以物理最佳化改善六顆 IMU 的全局位移與接觸合理性。',
-    relation: 'GlobalPose 在 AetherPose 中只在六個必要位置齊備時提供先驗，不補假資料。',
-    url: 'https://dl.acm.org/doi/abs/10.1145/3730822'
+    id: 'camera',
+    title: '相機修正',
+    origin: '本專題',
+    summary: '以雙相機三角定位得到的上臂、大腿、小腿方向，修正 IMU 處理後的結果。',
+    items: [
+      '關鍵點信心 ≥ 0.65 才採用。',
+      '骨長與模型骨長相差超過 30% 的量測不採用。',
+      '修正目標經 0.1 秒低通，超過 0.3 秒沒有新量測即停止。'
+    ]
   }
 ]
 
-export const multiviewRows = [
-  { split: '開發｜清楚', before: 25.5045, after: 18.7055, improvement: 26.658, cells: 36 },
-  { split: '開發｜遮擋', before: 26.2731, after: 21.142, improvement: 19.53, cells: 36 },
-  { split: '未見｜清楚', before: 25.1047, after: 19.0693, improvement: 24.041, cells: 36 },
-  { split: '未見｜遮擋', before: 25.6678, after: 20.7566, improvement: 19.134, cells: 36 }
+export const comparisonRows = [
+  { group: '一般動作｜開發', camera: 22.33, imu: 10.88, combined: 9.57, wins: 25 },
+  { group: '劇烈動作｜開發', camera: 33.49, imu: 12.55, combined: 11.7, wins: 23 },
+  { group: '街舞｜開發', camera: 31.41, imu: 15.61, combined: 13.69, wins: 30 },
+  { group: '一般動作｜驗證', camera: 20.98, imu: 9.56, combined: 8.27, wins: 25 },
+  { group: '街舞｜驗證', camera: 30.88, imu: 13.47, combined: 11.83, wins: 30 }
 ]
 
-export const coverageFailures = [
-  { cell: 'prone_press / back / clear', fraction: 26.7 },
-  { cell: 'prone_reach / back / clear', fraction: 43.3 },
-  { cell: 'supine_reach / low / clear', fraction: 60.0 },
-  { cell: 'supine_reach / front / clear', fraction: 63.3 },
-  { cell: 'side_reach / side / clear', fraction: 73.3 }
+export const simulationSetup = [
+  '動作真值：HUMAN4D、AIST++ 公開動作資料。',
+  '由真值合成六顆 IMU 與兩台相機的資料，加入雜訊與 8.6° 安裝偏差。',
+  'GlobalPose 晚 33 ms，相機晚 100 ms；雙相機同步、相機校正無誤差。',
+  '每組 6 個片段 × 5 組隨機誤差，共 30 次；開發 3 組用於調整設定，另 2 組用於驗證。',
+  '指標：左右上臂、前臂、大腿、小腿共 8 根骨骼，與真值的方向夾角平均。'
 ]
 
-export const closedPipeline = {
-  before: { seconds: 5, hz: 3.6, valid: 31.3433, startup: 40.42 },
-  after: { seconds: 15, hz: 55.4, valid: 100, startup: 5.14, inputFrames: 900, inputHz: 60, latency: 16 }
-}
-
-export const globalPoseComparison = {
-  before: { hz: 5.8, active: 66.4336, frames: 286, combined: 190, latency: 156, dropped: 901, completed: 31, poseFps: 68 },
-  after: { hz: 55.4, active: 100, frames: 900, combined: 900, latency: 16, dropped: 314, completed: 830, poseFps: 112.4 }
-}
-
-export const performanceRows = [
-  { phase: '無測試瀏覽器', hz: 60.0, skipped: 0, group: 'two-round' },
-  { phase: '繪圖 1', hz: 56.8, skipped: 12, group: 'two-round' },
-  { phase: '恢復繪圖 1', hz: 38.8, skipped: 0, group: 'two-round' },
-  { phase: '繪圖 2', hz: 16.8, skipped: 21, group: 'two-round' },
-  { phase: '恢復繪圖 2', hz: 12.5, skipped: 169, group: 'two-round' },
-  { phase: '獨立無瀏覽器', hz: 41.4, skipped: 0, group: 'isolated' },
-  { phase: '獨立繪圖', hz: 9.8, skipped: 120, group: 'isolated' },
-  { phase: '抑制繪圖', hz: 26.0, skipped: 0, group: 'isolated' },
-  { phase: '獨立恢復', hz: 21.9, skipped: 19, group: 'isolated' }
+export const games = [
+  { title: '碰觸目標', detail: '手進入目標範圍即命中，更新分數與連擊，再換下一個目標。' },
+  { title: '深蹲', detail: '頭與骨盆相對腳底下降並保持 0.5 秒才計一次，站直後才能計下一次。' },
+  { title: '舉手反應', detail: '依燈號舉左手、右手或雙手；記錄正確、錯手、搶先、超時與反應時間。' },
+  { title: 'Combat', detail: '出拳、踢腿須達到速度與伸展條件，再判斷碰到的部位；防守時護頭、蹲下或側身。' }
 ]
 
-export const cpuBackendRows = [
-  { mode: 'FP32 MKLDNN', batch3: '58.7 / 41.4 ms', batch8: '52.4 / 58.5 ms', decision: '既有路徑' },
-  { mode: 'FP32 關閉 MKLDNN', batch3: '101.7 / 73.5 ms', batch8: '94.5 / 91.5 ms', decision: '更慢，未採用' },
-  { mode: 'INT8 組內 FP32', batch3: '36.3 / 35.6 ms', batch8: '39.2 / 39.1 ms', decision: '比較參考' },
-  { mode: 'INT8 LSTM + Linear', batch3: '93.8 / 96.1 ms', batch8: '110.7 / 117.8 ms', decision: '超過偏差門檻' }
+export const hardwarePrototype = [
+  { label: 'Arduino Nano 33 BLE', detail: '內建 LSM9DS1 九軸感測器，負責量測與 BLE 傳輸。' },
+  { label: 'LIR2032 可充電電池', detail: '追蹤器電源；韌體每 5 秒回報一次電量。' },
+  { label: 'HW-373（TP4056）充電板', detail: '管理電池充電；R3 由 1.2 kΩ 改為 33 kΩ，充電電流由 1 A 降到約 36 mA。' },
+  { label: '3D 列印外殼', detail: '把主板、電池與充電板固定成可穿戴的裝置。' }
 ]
 
-export const replayRows = [
-  { imu: '0', poses: 64, median: 0.03, p95: 12.99, note: '只靠相機；完全遮蔽時不新增航向回饋' },
-  { imu: '2', poses: 540, median: 10.89, p95: 16.71, note: '少量 IMU 即可補滿 18 秒重播姿態' },
-  { imu: '6', poses: 540, median: 11.34, p95: 17.64, note: '六顆是 GlobalPose 先驗必要配置' },
-  { imu: '19', poses: 540, median: 9.68, p95: 14.52, note: '覆蓋所有後端部位；不代表任意穿戴免校正' }
+export const hardwareCustom = [
+  { label: '運算與無線', detail: 'ESP32-C3-MINI-1 整合 MCU 與 BLE。' },
+  { label: '九軸感測', detail: 'BMI270 加速度與角速度，搭配 QMC5883P 磁力計。' },
+  { label: '板載電源', detail: 'BQ24075 充電與電源路徑，TLV75533 提供 3.3 V。' },
+  { label: '版面', detail: '45 × 48 mm 雙層板，含 USB-C 充電與 UART 燒錄接點。' }
 ]
-
-export const supportedImuCounts = [0, 1, 2, 4, 6, 7, 12, 19]
 
 export const costRows = [
   { item: '板上電子料', low: 382, high: 382, note: '約 US$10.91；含主要 IC 參考價與預留價' },
@@ -269,68 +215,84 @@ export const costRows = [
 
 export const oneTimeCost = { low: 800, high: 1800 }
 
-export const hardwareChecks = [
-  { label: '獨立連通／間距檢查', status: 'PASS', detail: '28 nets、588 routed segments、38 vias、最小保守銅距約 0.1507 mm' },
-  { label: 'KiCad ERC / DRC', status: 'PENDING', detail: '仍需實際開檔、規則核對與供電回流審閱' },
-  { label: '封裝與機構 1:1', status: 'PENDING', detail: 'QFN／LGA land pattern、天線突出與外殼間隙需複核' },
-  { label: '韌體與 BLE', status: 'PENDING', detail: '尚未交付可燒錄韌體；六顆同連、100 Hz 與延遲待測' },
-  { label: '穿戴驗證', status: 'PENDING', detail: '不可把自動佈線連通性當成電氣性能或穿戴精度驗收' }
-]
-
-export const acceptanceMetrics = [
-  { label: '最新完整軟體驗收', value: 'exit 0', note: 'graduation-software-scope-full-20261015.log' },
-  { label: '瀏覽器檢查', value: '768 × 2', note: '兩種尺寸皆通過' },
-  { label: '環境預檢', value: '3 項', note: '全部通過' },
-  { label: '固定深蹲模擬', value: '5 分', note: '20 秒、已校正、模擬來源' },
-  { label: '環境跳過', value: '1 項', note: 'Windows symlink 測試' },
-  { label: '效能一致性', value: '未通過', note: '仍有 9.8／21.9 Hz 階段與輸入略過' }
-]
-
-export const reliabilityEvidence = [
-  '400 個 malformed／極端命令後，後端仍維持設定範圍並持續運行。',
-  '3000 個 hostile UDP datagrams 沒有建立假追蹤器或假頭顯姿態。',
-  'WebSocket 9009／9010 只接受本機頁面或無 Origin 程式，其他 Origin 回 403。',
-  '錄製批次大小與寫入間隔被限制在頁面範圍，避免惡意參數配置巨大緩衝。',
-  '六顆 100 Hz 模擬輸入形成 600 packets/s，釋放版後端約三分之一核心、16 MB。'
-]
-
-export const validationLayers = [
+export const literature: LiteratureItem[] = [
   {
-    id: 'hardware',
-    title: '硬體鏈路',
-    target: '斷線後穩定恢復',
-    items: ['六顆 IMU 實穿 5–10 分鐘', '記錄 BLE 掉包、逾時、重連時間', '量測靜止漂移與重新配戴一致性', '回報端到端 P50／P95 延遲']
+    id: 'blazepose',
+    title: 'BlazePose',
+    year: '2020',
+    venue: 'CVPR Workshops',
+    role: '影像關鍵點',
+    evidence: '在行動裝置上即時估計 33 個身體關鍵點。',
+    relation: '本系統以 MediaPipe Pose Landmarker 取得兩台相機的 2D 關鍵點，再三角定位成 3D 關節。',
+    url: 'https://arxiv.org/abs/2006.10204'
   },
   {
-    id: 'accuracy',
-    title: '姿態精度',
-    target: '誤差是否集中在母關節',
-    items: ['T-pose、深蹲、揮手、轉身、出拳', '逐關節角度 MAE／RMSE／P95', '骨盆、肩、肘、膝分開報告', '清楚、遮擋、離鏡分別統計']
+    id: 'transpose',
+    title: 'TransPose',
+    year: '2021',
+    venue: 'ACM TOG (SIGGRAPH)',
+    role: '六顆 IMU 動作捕捉',
+    evidence: '以六顆慣性感測器即時估計全身姿態與位移。',
+    relation: '六顆 IMU 的配戴位置（頭、骨盆、雙前臂、雙小腿）沿用這類方法的配置。',
+    url: 'https://dl.acm.org/doi/abs/10.1145/3450626.3459786'
   },
   {
-    id: 'application',
-    title: '應用成效',
-    target: '追蹤狀態是否影響操作結果',
-    items: ['16 種身體遊戲各 3 回合', '記錄 FPS、掉幀與誤觸發率', '完整／部分追蹤分開計分', '檢查 OSC、VRChat 與 CSV 完整性']
+    id: 'globalpose',
+    title: 'GlobalPose',
+    year: '2025',
+    venue: 'ACM TOG (SIGGRAPH)',
+    role: '全身姿態模型',
+    evidence: '以物理最佳化改善六顆 IMU 動作捕捉的全域位移與姿態。',
+    relation: '本系統以 GlobalPose 從六顆 IMU 推出全身骨架，再做時間差補償、感測器方向修正與相機修正。',
+    url: 'https://dl.acm.org/doi/abs/10.1145/3730822'
+  },
+  {
+    id: 'pan2023',
+    title: 'Pan et al.',
+    year: '2023',
+    venue: 'SIGGRAPH Asia',
+    role: '單目影像＋稀疏 IMU',
+    evidence: '結合單目影像與六顆 IMU，處理遮擋下的即時動作捕捉。',
+    relation: '同屬影像與 IMU 並用的研究；本系統改用雙相機三角定位的骨骼方向修正 IMU 結果。',
+    url: 'https://dl.acm.org/doi/abs/10.1145/3610548.3618145'
+  },
+  {
+    id: 'lavalle',
+    title: 'Head Tracking for the Oculus Rift',
+    year: '2014',
+    venue: 'ICRA',
+    role: '陀螺儀預測',
+    evidence: '以角速度預測頭部方向，降低顯示延遲。',
+    relation: '時間差補償中，IMU 方向以同樣的方式往前預測。',
+    url: 'https://doi.org/10.1109/ICRA.2014.6906608'
+  },
+  {
+    id: 'timewarp',
+    title: 'Asynchronous Time Warp',
+    year: '2016',
+    venue: 'ACM VRST',
+    role: '以新姿態修正舊結果',
+    evidence: '以最新的頭部方向修正已算好的畫面。',
+    relation: '時間差補償中，較晚完成的 GlobalPose 結果以最新感測器方向轉到當下。',
+    url: 'https://doi.org/10.1145/2993369.2993375'
+  },
+  {
+    id: 'larsen',
+    title: 'Time Delayed Measurements in a Kalman Filter',
+    year: '1998',
+    venue: 'IEEE CDC',
+    role: '延遲量測',
+    evidence: '把延遲到達的量測對照當時的估計，再帶到當下。',
+    relation: '時間差補償中，晚 100 ms 的相機量測先對照拍攝當時的姿態再套用。',
+    url: 'https://orbit.dtu.dk/en/publications/incorporation-of-time-delayed-measurements-in-a-discrete-time-kal/'
   }
 ]
 
-export const actionEvaluation = {
-  positives: 20,
-  negatives: 20,
-  participants: '至少 3 人',
-  recallTarget: '≥ 90%',
-  falseRateTarget: '≤ 10%',
-  note: '二元試次統計不等於連續事件偵測準確率，也不是 3D 關節精度。'
-}
-
 export const sourceLinks = [
   { label: 'GitHub Repository', url: repositoryUrl },
-  { label: 'Hybrid Runtime', url: `${repositoryUrl}/blob/main/docs/hybrid-runtime.md` },
-  { label: 'Performance Evidence', url: `${repositoryUrl}/blob/main/docs/performance.md` },
-  { label: 'Multiview Fusion Data', url: `${repositoryUrl}/blob/main/docs/multiview-parent-fusion.json` },
-  { label: 'Realtime Replay Data', url: `${repositoryUrl}/blob/main/docs/aetherpose-realtime-replay.json` },
-  { label: 'Software Acceptance', url: `${repositoryUrl}/blob/main/docs/acceptance-status.md` },
   { label: 'Custom Tracker', url: `${repositoryUrl}/tree/main/hardware/custom-tracker` },
-  { label: 'Tracker Cost', url: `${repositoryUrl}/blob/main/hardware/custom-tracker/COST.md` }
+  { label: 'Tracker Cost', url: `${repositoryUrl}/blob/main/hardware/custom-tracker/COST.md` },
+  { label: 'HUMAN4D', url: 'https://tofis.github.io/human4d_dataset/' },
+  { label: 'AIST++', url: 'https://google.github.io/aistplusplus_dataset/' },
+  { label: 'Arduino Nano 33 BLE', url: 'https://docs.arduino.cc/hardware/nano-33-ble/' }
 ]
