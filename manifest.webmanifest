@@ -1,7 +1,7 @@
 {
   "name": "AetherPose 互動報告",
   "short_name": "AetherPose",
-  "description": "攝影機與慣性感測器融合之全身動作捕捉互動報告",
+  "description": "AetherPose 全身動作捕捉系統：追蹤器硬體、藍牙傳輸、身體校正、姿態估計、模擬評估與網頁體感遊戲。",
   "id": ".",
   "start_url": ".",
   "scope": ".",

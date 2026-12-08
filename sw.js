@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'aetherpose-interactive-v1'
+const CACHE_VERSION = 'aetherpose-interactive-v2'
 const APP_SHELL = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
